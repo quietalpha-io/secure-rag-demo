@@ -1,0 +1,23 @@
+ACME CORPORATION — SUPPLIER CODE OF CONDUCT
+Classification: INTERNAL
+Version: 2.1 | Effective: January 2026
+
+1. PURPOSE
+This Code sets minimum standards for all Acme Corporation suppliers and subcontractors. Suppliers must acknowledge acceptance of this Code before contract award.
+
+2. LABOUR STANDARDS
+Suppliers must comply with all applicable employment laws. Modern slavery policies must be in place for any supplier with over 50 employees. Acme reserves the right to audit working conditions with 48 hours' notice.
+
+3. DATA SECURITY
+Suppliers processing Acme data must maintain ISO 27001 certification or equivalent. Data breach notification to Acme must occur within 24 hours of discovery. Annual security questionnaires are mandatory.
+
+4. ENVIRONMENTAL
+Suppliers are encouraged to report Scope 1 and Scope 2 emissions. Acme targets net-zero supply chain by 2040.
+
+5. CONFLICTS OF INTEREST
+Suppliers must disclose any conflicts of interest before and during the engagement. Gifts to Acme employees in excess of £50 are prohibited.
+
+6. AUDIT RIGHTS
+Acme retains the right to audit supplier compliance with this Code. Non-compliance may result in contract termination.
+
+Contact: procurement@acme-corp.example.com

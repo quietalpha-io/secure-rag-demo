@@ -1,0 +1,26 @@
+ACME CORPORATION — PRODUCT FAQ
+Classification: PUBLIC
+Version: 2.4 | Last Updated: January 2026
+
+Q: What products does Acme Corporation offer?
+Acme Corporation offers three core product lines: AcmeCloud (enterprise cloud infrastructure), AcmeSuite (integrated business applications), and AcmeEdge (IoT and edge computing devices). Each product line is available in Starter, Professional, and Enterprise tiers.
+
+Q: How do I get technical support?
+Technical support is available 24/7 via our support portal at support.acme-corp.example.com. Enterprise customers receive a dedicated Customer Success Manager. Response SLAs are: P1 (system down) = 1 hour, P2 (significant degradation) = 4 hours, P3 (general queries) = 2 business days.
+
+Q: What are Acme's data centre locations?
+Acme operates data centres in London (UK), Frankfurt (DE), Virginia (US-East), and Singapore (APAC). All regions are ISO 27001 certified. UK customers can request data residency guarantees with our Enterprise plan.
+
+Q: Is Acme compliant with GDPR?
+Yes. Acme is a GDPR-compliant data processor. Our Data Processing Agreement (DPA) is available at legal.acme-corp.example.com/dpa. We appoint a Data Protection Officer and conduct annual DPIA reviews.
+
+Q: What is Acme's uptime SLA?
+AcmeCloud carries a 99.95% monthly uptime SLA. Credits apply for downtime exceeding this threshold. Historical uptime statistics are published on our status page.
+
+Q: How do I cancel my subscription?
+Subscriptions can be cancelled from the billing portal. Enterprise contracts require 30 days' written notice. No data is deleted for 90 days following cancellation, giving customers time to export.
+
+Q: Does Acme support SSO?
+Yes. AcmeSuite supports SAML 2.0 and OIDC. Integration guides for Okta, Azure AD, and Google Workspace are available in our documentation portal.
+
+Contact: hello@acme-corp.example.com | Acme Corporation Ltd, 1 Tech Square, London, EC1A 1BB

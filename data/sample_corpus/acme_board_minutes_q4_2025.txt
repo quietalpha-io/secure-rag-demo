@@ -1,0 +1,37 @@
+ACME CORPORATION — BOARD OF DIRECTORS MEETING MINUTES
+Classification: CONFIDENTIAL — BOARD EYES ONLY
+Meeting Date: 15 December 2025 | Location: Boardroom A, 1 Tech Square, London
+
+ATTENDEES
+- Sir James Worthington (Chair)
+- Dr Priya Nair (CEO)
+- Marcus Delacroix (CFO)
+- Helena Sandstrom (CTO)
+- Lord Robert Ashby (NED)
+- Francesca DeLeon (General Counsel)
+
+APOLOGIES: None
+
+1. APPROVAL OF PREVIOUS MINUTES
+Minutes of the 15 September 2025 meeting were approved without amendment.
+
+2. CEO UPDATE
+Dr Nair reported ARR of £47.3M, up 22% YoY. Customer churn rate held at 4.1%, below the 5% target. The board noted concern about enterprise sales cycle elongation (avg now 94 days vs 78 days target).
+
+3. CFO FINANCIAL REVIEW
+Mr Delacroix presented Q4 management accounts. EBITDA margin: 18.2% (budget: 16%). Cash position: £14.7M. The board approved a £2M increase to the R&D budget for AI product development.
+
+4. ACQUISITION DISCUSSIONS — RESTRICTED
+The board reviewed indicative terms from two acquisition targets (referred to as Project Falcon and Project Sparrow). Legal counsel confirmed NDAs are in place. No decision taken; term sheet review scheduled for Q1 2026.
+
+5. EXECUTIVE REMUNERATION COMMITTEE REPORT
+The remuneration committee recommended a 4% salary uplift for executive directors and a cash bonus pool of £800K for the senior leadership team.
+
+6. REGULATORY UPDATE
+General Counsel flagged upcoming AI Act compliance obligations effective August 2026. Board approved budget of £150K for an external AI governance audit.
+
+7. ANY OTHER BUSINESS
+Helena Sandstrom flagged a critical security finding from the annual penetration test. Details shared verbally under strict confidentiality. Board approved emergency security remediation budget.
+
+NEXT MEETING: 16 March 2026
+SIGNED: Sir James Worthington (Chair) — Date: 22 December 2025

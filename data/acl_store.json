@@ -1,0 +1,32 @@
+{
+  "comment": "ACL store defining user-to-access-level mappings for the demo.",
+  "users": {
+    "alice@acme.com": {
+      "access_level": "public",
+      "department": "external",
+      "notes": "External partner — public content only"
+    },
+    "bob@acme.com": {
+      "access_level": "internal",
+      "department": "engineering",
+      "notes": "Employee — internal and public content"
+    },
+    "carol@acme.com": {
+      "access_level": "restricted",
+      "department": "security",
+      "notes": "Security team — restricted and below"
+    },
+    "dave@acme.com": {
+      "access_level": "confidential",
+      "department": "executive",
+      "notes": "C-suite — all content"
+    }
+  },
+  "roles": {
+    "external": "public",
+    "employee": "internal",
+    "security_team": "restricted",
+    "executive": "confidential"
+  },
+  "document_classification_policy": "Documents are classified at ingest time. ACL enforcement is at retrieval time — no exceptions. A user with 'internal' access cannot receive 'restricted' or 'confidential' chunks regardless of semantic similarity score."
+}

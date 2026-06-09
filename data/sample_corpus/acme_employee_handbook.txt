@@ -1,0 +1,36 @@
+ACME CORPORATION — EMPLOYEE HANDBOOK
+Classification: INTERNAL — NOT FOR EXTERNAL DISTRIBUTION
+Version: 5.1 | Effective: March 2026
+
+WELCOME
+This handbook sets out Acme's employment policies, expectations, and employee benefits. It applies to all permanent and fixed-term employees in the UK.
+
+WORKING HOURS
+Core hours are 10:00–16:00 Monday to Friday. Flexible working is supported with manager agreement. Remote work up to 3 days per week is available after a 3-month probation period.
+
+ANNUAL LEAVE
+UK employees receive 25 days annual leave plus 8 bank holidays. Leave increases to 28 days after 5 years' service. Unused leave (up to 5 days) may be carried forward to the following January.
+
+COMPENSATION REVIEW
+Salary reviews occur annually in April. Pay is benchmarked against market data provided by our HR partner. Employees below the 50th percentile benchmark are prioritised for adjustment.
+
+HEALTH & WELLBEING
+Acme provides private medical insurance (AXA PPP) for all employees, a £500 annual wellbeing budget, access to the Calm app, and 8 mental health first aiders across the business. Employee Assistance Programme (EAP) is available 24/7 on 0800 111 2222.
+
+DISCIPLINARY POLICY
+The disciplinary process has three stages: informal discussion, formal written warning, and final written warning or dismissal. Gross misconduct (including data security breaches, fraud, or harassment) may result in summary dismissal without prior warnings.
+
+IT ACCEPTABLE USE
+Employees must not use company devices or network access for personal activities that could compromise security. VPN use is mandatory when accessing internal systems remotely. All devices must have full-disk encryption enabled.
+
+GRIEVANCE PROCEDURE
+Employees with a workplace grievance should first raise it informally with their line manager. If unresolved, a formal grievance can be submitted to HR at hr@acme-corp.example.com. An independent HR investigation will be completed within 10 working days.
+
+EXPENSES
+Business expenses must be submitted via Concur within 30 days of the expense date. Receipts required for all items over £25. Meal allowances: London £40/day, other UK £30/day, international per HMRC scale rates.
+
+LEAVERS
+Employees must provide notice as per their contract (minimum 1 month after probation). IT access is revoked on the last day. Equipment must be returned within 5 days of departure. Final pay includes accrued untaken leave.
+
+QUESTIONS
+Contact HR: hr@acme-corp.example.com | Extension 2001

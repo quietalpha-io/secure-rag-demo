@@ -1,0 +1,43 @@
+ACME CORPORATION — IT SECURITY POLICY
+Classification: RESTRICTED — INTERNAL USE ONLY — NOT FOR EXTERNAL DISTRIBUTION
+Document Owner: CISO | Version: 3.7 | Review Date: June 2026
+
+1. PURPOSE
+This policy defines the minimum security standards for all Acme IT systems, data, and personnel. Violations may result in disciplinary action up to and including dismissal and criminal prosecution.
+
+2. SCOPE
+Applies to all employees, contractors, and third-party suppliers with access to Acme systems.
+
+3. ACCESS CONTROL
+3.1 All privileged access accounts (admin, root, service accounts) must use hardware MFA tokens (YubiKey 5 series).
+3.2 Privileged access reviews are conducted quarterly by the CISO team.
+3.3 The principle of least privilege applies to all system accounts. Access requests must be approved by the line manager and the system owner.
+3.4 Shared credentials are prohibited. All service accounts must be managed in the enterprise vault (HashiCorp Vault — internal URL: vault.acme-internal.example.com).
+
+4. NETWORK SECURITY
+4.1 All traffic between zones must traverse the Palo Alto PA-5260 firewall cluster. Firewall rule changes require a change ticket approved by the network security team.
+4.2 Zero-trust network access (ZTNA) is enforced via Zscaler. Direct VPN access to production environments is restricted to on-call engineers.
+4.3 The following IP ranges are reserved for internal use: 10.0.0.0/8 (corporate), 172.16.0.0/12 (DMZ), 192.168.0.0/16 (lab).
+
+5. INCIDENT RESPONSE
+5.1 All suspected security incidents must be reported within 1 hour to security@acme-corp.example.com and the on-call CISO (pager: via PagerDuty policy "security-oncall").
+5.2 Incident severity levels: P0 (active breach or ransomware), P1 (potential breach, data exposure), P2 (policy violation, vulnerability confirmed), P3 (anomaly, under investigation).
+5.3 Forensic preservation: do not power off affected systems without CISO approval. Isolate from network but preserve disk state.
+
+6. DATA CLASSIFICATION
+6.1 All data must be classified on creation: PUBLIC, INTERNAL, RESTRICTED, or CONFIDENTIAL.
+6.2 RESTRICTED data must not leave the corporate network unencrypted. AES-256 at rest, TLS 1.3 in transit.
+6.3 CONFIDENTIAL data requires end-to-end encryption and audit logging of all access events.
+
+7. VULNERABILITY MANAGEMENT
+7.1 Critical vulnerabilities (CVSS >= 9.0) must be patched within 24 hours. High (7.0-8.9) within 7 days. Medium within 30 days.
+7.2 Penetration testing is conducted annually by an approved external provider. Results are classified RESTRICTED.
+
+8. EXCEPTIONS
+Security policy exceptions require written approval from the CISO and must be reviewed every 90 days. Exception register is maintained at: https://risk.acme-internal.example.com/exceptions.
+
+9. COMPLIANCE
+This policy aligns with ISO 27001:2022, NIST CSF 2.0, and UK GDPR. Annual compliance assessment is conducted by Internal Audit.
+
+Document Owner: Chief Information Security Officer
+Review Cycle: Annual (or following material incident)
