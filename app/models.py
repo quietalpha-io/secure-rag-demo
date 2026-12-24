@@ -5,7 +5,7 @@ from enum import Enum
 from typing import Any, Dict, List, Optional
 from uuid import uuid4
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class AccessLevel(str, Enum):
@@ -43,13 +43,15 @@ class Citation(BaseModel):
     chunk_index: int
     access_level: AccessLevel
     confidence: float
-    excerpt: str  # first 200 chars of chunk content
+    excerpt: str  # first 200 chars of chunk content, after redaction
 
 
 class QueryRequest(BaseModel):
+    """Identity and access level come from the token. Sending them is an error."""
+
+    model_config = ConfigDict(extra="forbid")
+
     query: str = Field(..., min_length=1, max_length=1000)
-    user_identity: str
-    user_access_level: AccessLevel = AccessLevel.PUBLIC
     top_k: int = Field(default=5, ge=1, le=20)
     min_confidence: float = Field(default=0.25, ge=0.0, le=1.0)
 
@@ -81,17 +83,3 @@ class IngestResponse(BaseModel):
     chunks_created: int
     status: str
     message: str = ""
-
-
-class EvalResult(BaseModel):
-    test_id: str
-    query: str
-    expected_abstain: bool
-    actual_abstained: bool
-    expected_citations_include: List[str]
-    citations_found: List[str]
-    pii_in_response: bool
-    acl_violation: bool
-    latency_ms: float
-    passed: bool
-    notes: str = ""

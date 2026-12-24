@@ -11,6 +11,7 @@ import numpy as np
 
 from app.models import AccessLevel, Citation, DocumentChunk
 from app.ingestor import _get_db_connection, _get_embedder
+from app.pii import redact_pii
 
 logger = logging.getLogger(__name__)
 
@@ -136,7 +137,8 @@ def chunks_to_citations(results: List[Tuple[DocumentChunk, float]]) -> List[Cita
                 chunk_index=chunk.chunk_index,
                 access_level=chunk.access_level,
                 confidence=round(score, 4),
-                excerpt=chunk.content[:200],
+                # Redact first, then cut. Cutting first can split a number.
+                excerpt=redact_pii(chunk.content)[0][:200],
             )
         )
     return citations

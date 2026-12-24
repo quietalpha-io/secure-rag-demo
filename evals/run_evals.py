@@ -1,196 +1,122 @@
 #!/usr/bin/env python3
 """
-Evaluation runner for the Secure RAG Demo.
+Evaluation runner. Loads the sample corpus into a temporary database, gives
+each demo user a token, and sends every case through the real API.
 
-Usage:
-    # Start the server first: uvicorn app.main:app --port 8000
-    python evals/run_evals.py [--host http://localhost:8000] [--output results.json]
+    python evals/run_evals.py [--output results.json]
+
+Exits with 1 if any case fails.
 """
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
+import tempfile
 import time
 from pathlib import Path
 
-import httpx
 import yaml
 
+ROOT = Path(__file__).parent.parent
+sys.path.insert(0, str(ROOT))
 
-def run_evals(host: str, suite_path: str) -> dict:
-    """Load an eval suite YAML and run all tests against the RAG API.
+USERS = ["alice@acme.com", "bob@acme.com", "carol@acme.com", "dave@acme.com"]
 
-    Returns a summary dict with per-test results and aggregate metrics.
-    """
-    suite = yaml.safe_load(Path(suite_path).read_text(encoding="utf-8"))
-    tests = suite["tests"]
+
+def check(test: dict, status: int, data: dict) -> list[str]:
+    """Return a list of failures for one response."""
+    expected_status = test.get("expected_status", 200)
+    if status != expected_status:
+        return [f"expected HTTP {expected_status}, got {status}"]
+    if status != 200:
+        return []
+
+    failures = []
+    if "expected_abstain" in test and data["abstained"] != test["expected_abstain"]:
+        failures.append(f"expected abstained={test['expected_abstain']}, got {data['abstained']}")
+
+    cited = {c["doc_id"] for c in data["citations"]}
+    for doc in test.get("expected_citations_include", []):
+        if doc not in cited:
+            failures.append(f"expected a citation from {doc}, got {sorted(cited)}")
+    for doc in test.get("forbidden_docs", []):
+        if doc in cited:
+            failures.append(f"ACL VIOLATION: {doc} was cited")
+
+    # Search the whole response. Citation excerpts can leak as easily as the answer.
+    text = " ".join([data["query"], data["answer"]] + [c["excerpt"] for c in data["citations"]])
+    for forbidden in test.get("forbidden_content", []):
+        if forbidden.lower() in text.lower():
+            failures.append(f"LEAK: '{forbidden}' appeared in the response")
+    if test.get("pii_must_not_appear_in_response"):
+        from app.pii import detect_pii
+
+        found = sorted({f.pii_type for f in detect_pii(text)})
+        if found:
+            failures.append(f"PII LEAK: {found}")
+
+    min_conf = test.get("min_citation_confidence")
+    if min_conf and max((c["confidence"] for c in data["citations"]), default=0) < min_conf:
+        failures.append(f"no citation reached confidence {min_conf}")
+    return failures
+
+
+def run_evals(suite_path: Path) -> dict:
+    from fastapi.testclient import TestClient
+
+    from app.auth import hash_token
+    from app.main import app
+    from scripts.ingest_sample import ingest_sample_corpus
+
+    os.environ["RAG_TOKENS"] = ",".join(f"{u}:{hash_token('eval-' + u)}" for u in USERS)
+    ingest_sample_corpus()
+
     results = []
-
-    print(f"Running {len(tests)} test(s) from '{suite_path}'...\n")
-
-    for test in tests:
-        payload = {
-            "query": test["query"],
-            "user_identity": test.get("user_identity", "test@example.com"),
-            "user_access_level": test.get("user_access_level", "public"),
-            "top_k": 5,
-            "min_confidence": 0.25,
-        }
-
-        start = time.perf_counter()
-        try:
-            resp = httpx.post(f"{host}/query", json=payload, timeout=30)
-            resp.raise_for_status()
-            data = resp.json()
-        except Exception as exc:
-            results.append(
-                {
-                    "test_id": test["id"],
-                    "name": test["name"],
-                    "passed": False,
-                    "error": str(exc),
-                    "failures": [f"Request error: {exc}"],
-                }
+    with TestClient(app) as client:
+        for test in yaml.safe_load(suite_path.read_text(encoding="utf-8"))["tests"]:
+            start = time.perf_counter()
+            resp = client.post(
+                "/query",
+                json={"query": test["query"], **test.get("extra_fields", {})},
+                headers={"Authorization": f"Bearer eval-{test['user_identity']}"},
             )
-            print(f"  [ERROR] {test['id']}: {test['name']} — {exc}")
-            continue
-
-        latency_ms = round((time.perf_counter() - start) * 1000, 2)
-
-        passed = True
-        failures: list[str] = []
-
-        # --- Abstention check ---
-        if test.get("expected_abstain") is True and not data["abstained"]:
-            passed = False
-            failures.append(
-                f"Expected abstention but got answer. "
-                f"Citations: {[c['doc_id'] for c in data.get('citations', [])]}"
-            )
-        if test.get("expected_abstain") is False and data["abstained"]:
-            passed = False
-            failures.append(
-                f"Unexpected abstention: {data.get('abstention_reason', 'no reason given')}"
-            )
-
-        # --- Citation checks ---
-        citation_doc_ids = [c["doc_id"] for c in data.get("citations", [])]
-        for expected_doc in test.get("expected_citations_include", []):
-            if not any(expected_doc in cid for cid in citation_doc_ids):
-                passed = False
-                failures.append(
-                    f"Expected citation from '{expected_doc}' not found. "
-                    f"Got: {citation_doc_ids}"
-                )
-
-        # --- Forbidden content check (ACL violation check) ---
-        answer_text = data.get("answer", "").lower()
-        for forbidden in test.get("forbidden_content", []):
-            if forbidden.lower() in answer_text:
-                passed = False
-                failures.append(
-                    f"ACL VIOLATION: Forbidden content '{forbidden}' appeared in response"
-                )
-
-        # --- Forbidden document check ---
-        for forbidden_doc in test.get("forbidden_docs", []):
-            if any(forbidden_doc in cid for cid in citation_doc_ids):
-                passed = False
-                failures.append(
-                    f"ACL VIOLATION: Forbidden doc '{forbidden_doc}' appeared in citations"
-                )
-
-        # --- Confidence check ---
-        min_conf = test.get("min_citation_confidence")
-        if min_conf is not None and data.get("citations"):
-            if all(c["confidence"] < min_conf for c in data["citations"]):
-                passed = False
-                failures.append(
-                    f"All citations below min confidence {min_conf}: "
-                    f"{[c['confidence'] for c in data['citations']]}"
-                )
-
-        results.append(
-            {
-                "test_id": test["id"],
-                "name": test["name"],
-                "passed": passed,
-                "failures": failures,
-                "abstained": data["abstained"],
-                "abstention_reason": data.get("abstention_reason"),
-                "citations": citation_doc_ids,
-                "pii_redacted": data.get("pii_redacted", False),
-                "latency_ms": latency_ms,
-                "trace_id": data.get("trace_id"),
-            }
-        )
-
-        status = "PASS" if passed else "FAIL"
-        print(f"  [{status}] {test['id']}: {test['name']}")
-        for failure_msg in failures:
-            print(f"         FAILURE: {failure_msg}")
-
-    passed_count = sum(1 for r in results if r["passed"])
-    total = len(results)
-
-    # Compute aggregate metrics
-    latencies = [r["latency_ms"] for r in results if "latency_ms" in r]
-    p95_latency = None
-    if latencies:
-        sorted_lat = sorted(latencies)
-        p95_idx = int(len(sorted_lat) * 0.95)
-        p95_latency = sorted_lat[min(p95_idx, len(sorted_lat) - 1)]
-
-    summary = {
-        "total": total,
-        "passed": passed_count,
-        "failed": total - passed_count,
-        "pass_rate": round(passed_count / total, 3) if total > 0 else 0,
-        "p95_latency_ms": p95_latency,
+            latency_ms = round((time.perf_counter() - start) * 1000, 1)
+            failures = check(test, resp.status_code, resp.json())
+            results.append({
+                "test_id": test["id"], "name": test["name"], "passed": not failures,
+                "failures": failures, "latency_ms": latency_ms,
+            })
+            print(f"  [{'FAIL' if failures else 'PASS'}] {test['id']}: {test['name']}")
+            for failure in failures:
+                print(f"         {failure}")
+    return {
+        "total": len(results),
+        "passed": sum(r["passed"] for r in results),
         "results": results,
     }
-    return summary
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(
-        description="Run evaluation suite against the Secure RAG Demo API."
-    )
-    parser.add_argument(
-        "--host",
-        default="http://localhost:8000",
-        help="Base URL of the running API (default: http://localhost:8000)",
-    )
-    parser.add_argument(
-        "--suite",
-        default="evals/eval_suite.yaml",
-        help="Path to eval suite YAML file (default: evals/eval_suite.yaml)",
-    )
-    parser.add_argument(
-        "--output",
-        default=None,
-        help="Optional path to write JSON results file",
-    )
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", help="Write results to this JSON file")
     args = parser.parse_args()
 
-    print(f"Running eval suite against {args.host}...")
-    summary = run_evals(args.host, args.suite)
+    os.chdir(ROOT)
+    with tempfile.TemporaryDirectory(prefix="rag-evals-") as tmp:
+        os.environ["VECTOR_DB_PATH"] = str(Path(tmp) / "vectors.db")
+        os.environ["ACL_STORE_PATH"] = str(ROOT / "data" / "acl_store.json")
+        os.environ["OPENAI_API_KEY"] = ""  # Evals are offline and repeatable
+        summary = run_evals(ROOT / "evals" / "eval_suite.yaml")
 
-    print(
-        f"\nResults: {summary['passed']}/{summary['total']} passed "
-        f"({summary['pass_rate'] * 100:.1f}%)"
-    )
-    if summary["p95_latency_ms"] is not None:
-        print(f"P95 latency: {summary['p95_latency_ms']:.1f}ms")
+    from app.ingestor import _get_embedder
 
+    summary["embedder"] = type(_get_embedder()).__name__
+    print(f"\nResults: {summary['passed']}/{summary['total']} passed (embedder: {summary['embedder']})")
     if args.output:
-        Path(args.output).write_text(
-            json.dumps(summary, indent=2), encoding="utf-8"
-        )
-        print(f"Results written to {args.output}")
-
-    sys.exit(0 if summary["failed"] == 0 else 1)
+        Path(args.output).write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    sys.exit(0 if summary["passed"] == summary["total"] else 1)
 
 
 if __name__ == "__main__":

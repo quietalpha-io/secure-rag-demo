@@ -89,3 +89,21 @@ class TestRedactPII:
         redacted, found, findings = redact_pii(text)
         assert "10.0.0.1" not in redacted
         assert "[IP-ADDRESS REDACTED]" in redacted
+
+
+class TestNHSCheckDigit:
+    def test_ten_digits_with_a_wrong_check_digit_are_not_an_nhs_number(self):
+        assert not any(f.pii_type == "NHS_NUMBER" for f in detect_pii("Order 943 476 5918"))
+
+    def test_check_digit_that_would_be_ten_is_never_valid(self):
+        # 400 000 008 needs a check value of 10, which no single digit can be.
+        for d in range(10):
+            findings = detect_pii(f"Ref 400000008{d}")
+            assert not any(f.pii_type == "NHS_NUMBER" for f in findings)
+
+
+class TestOverlap:
+    def test_end_of_an_overlapping_match_is_not_left_behind(self):
+        # The card pattern takes "0800 111 2222 1990", which cuts into the date.
+        redacted, _, _ = redact_pii("0800 111 2222 1990-06-15")
+        assert not any(c.isdigit() for c in redacted), redacted

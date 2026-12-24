@@ -53,8 +53,8 @@ Client Request
 
 ### Ingest path
 
-1. The caller POSTs `{file_path, doc_id, doc_title, access_level, metadata}` to `/ingest`.
-2. `ingestor.load_text()` reads the file (`.txt`, `.md`, or `.json`).
+1. A user with `can_manage_documents` POSTs `{file_path, doc_id, doc_title, access_level, metadata}` to `/ingest`. The path must resolve inside `INGEST_ROOT`, and the document cannot be above that user's own level.
+2. `ingestor.load_text()` reads the file (`.txt`, `.md`, or `.json`), and `redact_pii()` replaces personal data. This happens before chunking, because a chunk boundary can cut a phone number in half and half a number matches no pattern.
 3. `_chunk_text()` splits the content into overlapping character-level windows (default 400 chars, 80-char overlap). Overlap prevents important sentences from being split across two chunks and losing context.
 4. The embedder (`SentenceTransformer` or `TFIDFEmbedder` fallback) encodes all chunks in a single batch, returning float32 vectors.
 5. Existing chunks for the same `doc_id` are deleted (idempotent re-ingest).
@@ -62,7 +62,7 @@ Client Request
 
 ### Query path
 
-1. The caller POSTs `{query, user_identity, user_access_level, top_k, min_confidence}` to `/query`.
+1. The caller POSTs `{query, top_k, min_confidence}` to `/query` with a bearer token. `auth.current_user()` turns the token into a user, and `data/acl_store.json` into an access level. A request that includes an identity or level is refused.
 2. `retriever._permitted_levels()` computes the set of access levels the user can see (all levels up to and including their own).
 3. The query string is embedded using the same model as ingest (critical for comparable vector space).
 4. SQLite returns all chunks whose `access_level` is in the permitted set. Enforcement is a hard SQL `WHERE` clause — not a post-retrieval filter.
@@ -71,9 +71,9 @@ Client Request
 7. Results are sorted descending and top_k returned.
 8. `generator.generate()` receives the ranked results.
 9. If no results were returned, or if the best score is below `ABSTENTION_THRESHOLD`, the system abstains — returning a structured refusal message rather than an empty list or a hallucinated answer.
-10. Otherwise, the system attempts an LLM-synthesised answer (gpt-4o-mini, if `OPENAI_API_KEY` is set). On failure or if no key is present, it falls back to extractive concatenation of the top chunks.
+10. Otherwise, the query and chunks are redacted again, and the system asks an OpenAI model for an answer if `OPENAI_API_KEY` and `OPENAI_MODEL` are both set. On failure, or if either is missing, it falls back to extractive concatenation of the top chunks.
 11. `pii.redact_pii()` scans the answer and replaces any detected PII with typed placeholders (e.g., `[EMAIL REDACTED]`).
-12. The response includes all citations (doc_id, title, chunk_index, confidence, excerpt) and a boolean `pii_redacted` flag.
+12. The response includes all citations (doc_id, title, chunk_index, confidence, redacted excerpt) and a boolean `pii_redacted` flag.
 
 ---
 
@@ -101,23 +101,25 @@ A user with RESTRICTED access can see:
 
 But NOT CONFIDENTIAL chunks. This is computed by `_permitted_levels()`, which returns all levels with a numeric rank <= the user's rank.
 
-### What this demo does NOT include
+### Where the access level comes from
 
-This demo does not implement authentication or session management. The `user_access_level` field is passed directly by the caller. In production, this value must be derived from an authenticated identity token (e.g., a validated JWT claim mapped to an ACL level), not supplied by the client.
+The server decides it. A bearer token identifies the user, and the ACL store gives their level. The store is read on each request, so removing a user takes effect at once. With no tokens configured, every endpoint except `/health` refuses requests.
+
+The tokens are static. In production, use an identity provider with short-lived tokens, and map its verified claims to an access level.
 
 ---
 
 ## PII Protection Design
 
-PII detection uses compiled regular expressions applied to the final answer string before it is returned. The approach is:
+PII detection uses compiled regular expressions. They run on the document before it is stored, on the query and chunks before a model sees them, and on the answer, citations and echoed query before they are returned. The approach is:
 
 - **Fast**: no network calls, no model inference
 - **Deterministic**: same input always produces same output, making it testable
 - **Conservative**: patterns are intentionally broad; they may flag some false positives (e.g., a phone-number-shaped product code)
 
-Patterns cover: email addresses, UK NHS numbers, UK National Insurance numbers, UK phone numbers, UK postcodes, dates of birth (two formats), credit card numbers (4-group format), and IPv4 addresses.
+Patterns cover: email addresses, UK NHS numbers (with the check digit verified), UK National Insurance numbers, UK phone numbers, UK postcodes, dates of birth (two formats), credit card numbers (4-group format), and IPv4 addresses.
 
-When PII is found, the matched span is replaced with a typed placeholder (e.g., `[EMAIL REDACTED]`). The response includes a boolean `pii_redacted: true` flag so the caller knows redaction occurred. The original findings (type, position) are logged server-side for audit purposes but never returned to the client.
+When PII is found, the matched span is replaced with a typed placeholder (e.g., `[EMAIL REDACTED]`). The response includes a boolean `pii_redacted: true` flag so the caller knows redaction occurred. The number of redactions is logged. The original values are not.
 
 ---
 
@@ -133,7 +135,9 @@ Abstention triggers when:
 - The retriever returns zero chunks (nothing in the permitted corpus matches at all)
 - The best chunk score is below `ABSTENTION_THRESHOLD` (the best match is too dissimilar to be useful)
 
-The threshold is configurable via environment variable. The default (0.25) is conservative — it can be tuned upward to make the system more willing to answer with lower-confidence chunks, or downward to make it more conservative.
+Raising `ABSTENTION_THRESHOLD` makes the system decline more often. Lowering it makes it answer on weaker matches.
+
+The default is 0.35, set for `all-MiniLM-L6-v2` on this corpus. On 20 questions outside the eval suite, 0.35 answered all 10 that the user's documents could answer and declined 9 of the 10 they could not. The previous default, 0.25, declined only 6 of those 10. That is a small sample. Recheck the value with your own documents and model.
 
 ---
 
@@ -161,5 +165,5 @@ Cosine similarity is computed in Python/NumPy after loading all permitted chunks
 - **TF-IDF fallback is weak**: The `TFIDFEmbedder` hash-based approach produces low-quality vectors. It is suitable only for testing the pipeline without installing `sentence-transformers`.
 - **No multi-document reasoning**: The generator does not cross-reference information across multiple source documents. Each chunk is treated independently.
 - **LLM grounding not cryptographically verified**: When the LLM answer is used, there is no formal guarantee that the model did not draw on training-data knowledge beyond the provided context. The system prompt instructs the model to answer only from context, but this is not enforced.
-- **No auth middleware**: The API does not authenticate callers. In production, every request must carry a validated identity token and the `user_access_level` must be derived server-side from that token — not accepted from the client.
+- **Static tokens**: They do not expire. Production needs an identity provider.
 - **Production needs**: rate limiting, structured audit logging to a SIEM, request signing, mTLS between services, and a secrets manager for the OpenAI key.
