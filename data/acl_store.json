@@ -1,5 +1,5 @@
 {
-  "comment": "ACL store defining user-to-access-level mappings for the demo.",
+  "comment": "User-to-access-level mappings for the demo. app/auth.py reads this on every request.",
   "users": {
     "alice@acme.com": {
       "access_level": "public",
@@ -20,13 +20,13 @@
       "access_level": "confidential",
       "department": "executive",
       "notes": "C-suite — all content"
+    },
+    "erin@acme.com": {
+      "access_level": "confidential",
+      "department": "records",
+      "can_manage_documents": true,
+      "notes": "Records manager — adds and removes documents"
     }
-  },
-  "roles": {
-    "external": "public",
-    "employee": "internal",
-    "security_team": "restricted",
-    "executive": "confidential"
   },
   "document_classification_policy": "Documents are classified at ingest time. ACL enforcement is at retrieval time — no exceptions. A user with 'internal' access cannot receive 'restricted' or 'confidential' chunks regardless of semantic similarity score."
 }

@@ -13,11 +13,18 @@ from dotenv import load_dotenv
 # DB_PATH, EMBEDDING_MODEL, etc. are available at module import time.
 load_dotenv()
 
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import JSONResponse
+from fastapi import Depends, FastAPI, HTTPException
 
+from app.auth import User, current_user, document_manager, load_tokens
 from app.generator import generate
-from app.ingestor import delete_document, init_db, ingest_document, list_documents
+from app.ingestor import (
+    delete_document,
+    get_document_level,
+    ingest_document,
+    init_db,
+    list_documents,
+    resolve_ingest_path,
+)
 from app.models import (
     AccessLevel,
     IngestRequest,
@@ -25,6 +32,7 @@ from app.models import (
     QueryRequest,
     QueryResponse,
 )
+from app.pii import redact_pii
 from app.retriever import chunks_to_citations, retrieve
 
 logging.basicConfig(
@@ -41,6 +49,8 @@ async def lifespan(app: FastAPI):
     logger.info("Starting secure-rag-demo service")
     init_db()
     logger.info("Database ready")
+    if not load_tokens():
+        logger.warning("RAG_TOKENS is empty: every endpoint except /health will refuse requests.")
     yield
     logger.info("Shutting down secure-rag-demo service")
 
@@ -51,7 +61,7 @@ app = FastAPI(
         "ACL-enforced retrieval-augmented generation with citation grounding, "
         "abstention, and PII redaction."
     ),
-    version="1.0.0",
+    version="2.0.0",
     lifespan=lifespan,
 )
 
@@ -63,15 +73,18 @@ async def health() -> Dict[str, str]:
 
 
 @app.post("/ingest", response_model=IngestResponse, status_code=201, summary="Ingest a document")
-async def ingest(request: IngestRequest) -> IngestResponse:
-    """Ingest a document file into the vector store.
+def ingest(request: IngestRequest, user: User = Depends(document_manager)) -> IngestResponse:
+    """Ingest a file from the server's ingest folder.
 
-    The file must be accessible on the server filesystem.
-    Existing chunks for the same doc_id are replaced.
+    file_path is relative to INGEST_ROOT. Existing chunks for the same doc_id
+    are replaced. A manager cannot add or replace a document above their level.
     """
+    existing = get_document_level(request.doc_id)
+    if not user.can_see(request.access_level) or (existing and not user.can_see(existing)):
+        raise HTTPException(status_code=403, detail="That document is above your access level.")
     try:
         chunks_created = ingest_document(
-            file_path=request.file_path,
+            file_path=str(resolve_ingest_path(request.file_path)),
             doc_id=request.doc_id,
             doc_title=request.doc_title,
             access_level=request.access_level,
@@ -84,18 +97,20 @@ async def ingest(request: IngestRequest) -> IngestResponse:
             status="success",
             message=f"Ingested {chunks_created} chunks.",
         )
-    except FileNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=f"File not found: {exc}")
-    except Exception as exc:
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc))
+    except FileNotFoundError:
+        raise HTTPException(status_code=404, detail="File not found in the ingest folder.")
+    except Exception:
         logger.exception("Ingest failed for doc_id=%s", request.doc_id)
-        raise HTTPException(status_code=500, detail=str(exc))
+        raise HTTPException(status_code=500, detail="Ingest failed. See the server log.")
 
 
 @app.post("/query", response_model=QueryResponse, summary="Query the RAG system")
-async def query(request: QueryRequest) -> QueryResponse:
+def query(request: QueryRequest, user: User = Depends(current_user)) -> QueryResponse:
     """Execute a RAG query with ACL enforcement.
 
-    The user_access_level controls which documents are visible. Responses
+    The caller's token decides which documents are visible. Responses
     include citations with confidence scores. Low-confidence queries trigger
     abstention. PII in responses is automatically redacted.
     """
@@ -105,7 +120,7 @@ async def query(request: QueryRequest) -> QueryResponse:
     # Retrieve relevant chunks (ACL-enforced)
     results = retrieve(
         query=request.query,
-        user_access_level=request.user_access_level,
+        user_access_level=user.access_level,
         top_k=request.top_k,
         min_confidence=request.min_confidence,
     )
@@ -115,7 +130,6 @@ async def query(request: QueryRequest) -> QueryResponse:
     answer, abstained, abstention_reason, pii_redacted = generate(
         query=request.query,
         results=results,
-        user_access_level=request.user_access_level,
     )
 
     citations = chunks_to_citations(results) if not abstained else []
@@ -125,15 +139,15 @@ async def query(request: QueryRequest) -> QueryResponse:
         "QUERY trace_id=%s user=%s access=%s abstained=%s "
         "chunks_returned=%d latency_ms=%.1f",
         trace_id,
-        request.user_identity,
-        request.user_access_level.value,
+        user.identity,
+        user.access_level.value,
         abstained,
         len(citations),
         latency_ms,
     )
 
     return QueryResponse(
-        query=request.query,
+        query=redact_pii(request.query)[0],
         answer=answer,
         citations=citations,
         abstained=abstained,
@@ -147,18 +161,21 @@ async def query(request: QueryRequest) -> QueryResponse:
 
 
 @app.get("/documents", summary="List ingested documents")
-async def documents() -> Dict[str, Any]:
-    """Return a list of all ingested documents with chunk counts."""
-    return {"documents": list_documents()}
+def documents(user: User = Depends(current_user)) -> Dict[str, Any]:
+    """Return the documents this user may see, with chunk counts."""
+    return {
+        "documents": [d for d in list_documents() if user.can_see(AccessLevel(d["access_level"]))]
+    }
 
 
 @app.delete("/documents/{doc_id}", summary="Delete a document")
-async def delete_doc(doc_id: str) -> Dict[str, Any]:
+def delete_doc(doc_id: str, user: User = Depends(document_manager)) -> Dict[str, Any]:
     """Delete all chunks for a document.
 
-    Returns 404 if the document was not found.
+    Returns 404 if the document was not found, or is above the caller's level.
     """
-    deleted = delete_document(doc_id)
+    level = get_document_level(doc_id)
+    deleted = delete_document(doc_id) if level and user.can_see(level) else 0
     if deleted == 0:
         raise HTTPException(
             status_code=404,

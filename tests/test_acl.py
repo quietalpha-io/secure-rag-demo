@@ -1,30 +1,9 @@
 """Tests for ACL-aware retrieval."""
 from __future__ import annotations
 
-import os
-import tempfile
 from pathlib import Path
 
-import pytest
-
 from app.models import AccessLevel
-
-
-@pytest.fixture(autouse=True)
-def temp_db(tmp_path, monkeypatch):
-    """Use a fresh temporary database for each test."""
-    db_path = str(tmp_path / "test_vectors.db")
-    monkeypatch.setenv("VECTOR_DB_PATH", db_path)
-
-    # Re-import so the module-level DB_PATH picks up the new env var
-    import app.ingestor as ing
-    ing.DB_PATH = db_path
-    # Reset embedder to avoid cross-test state
-    ing._embedder = None
-
-    from app.ingestor import init_db
-    init_db()
-    yield db_path
 
 
 class TestPermittedLevels:

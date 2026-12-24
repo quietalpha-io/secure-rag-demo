@@ -80,6 +80,13 @@ _PATTERNS: List[Tuple[str, re.Pattern, str]] = [
 ]
 
 
+def _valid_nhs_number(value: str) -> bool:
+    """Apply the NHS number check digit (modulus 11), so any ten digits do not match."""
+    digits = [int(c) for c in value if c.isdigit()]
+    check = 11 - sum(d * w for d, w in zip(digits, range(10, 1, -1))) % 11
+    return digits[9] == (0 if check == 11 else check)
+
+
 def detect_pii(text: str) -> List[PIIFinding]:
     """Find all PII in text without modifying it.
 
@@ -88,6 +95,8 @@ def detect_pii(text: str) -> List[PIIFinding]:
     findings: List[PIIFinding] = []
     for pii_type, pattern, replacement in _PATTERNS:
         for match in pattern.finditer(text):
+            if pii_type == "NHS_NUMBER" and not _valid_nhs_number(match.group()):
+                continue
             findings.append(
                 PIIFinding(
                     pii_type=pii_type,
@@ -107,7 +116,8 @@ def redact_pii(text: str) -> Tuple[str, bool, List[PIIFinding]]:
     Returns:
         (redacted_text, pii_found: bool, findings: List[PIIFinding])
 
-    Overlapping matches are skipped (first-wins by start position).
+    When matches overlap, the whole combined span is replaced, so the end of
+    the second match is not left behind.
     """
     findings = detect_pii(text)
     if not findings:
@@ -119,7 +129,7 @@ def redact_pii(text: str) -> Tuple[str, bool, List[PIIFinding]]:
 
     for finding in findings:
         if finding.start < last_end:
-            # Overlapping — skip
+            last_end = max(last_end, finding.end)
             continue
         # Append text before this match
         result_parts.append(text[last_end : finding.start])

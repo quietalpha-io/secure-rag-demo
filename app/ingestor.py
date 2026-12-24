@@ -1,6 +1,6 @@
 """
 Document ingestion pipeline.
-Chunk -> Embed -> Store in SQLite with ACL tag.
+Redact -> Chunk -> Embed -> Store in SQLite with ACL tag.
 """
 from __future__ import annotations
 
@@ -16,7 +16,8 @@ from typing import Any, Dict, List, Optional
 
 import numpy as np
 
-from app.models import AccessLevel, DocumentChunk
+from app.models import AccessLevel
+from app.pii import redact_pii
 
 logger = logging.getLogger(__name__)
 
@@ -127,6 +128,23 @@ def _chunk_text(text: str) -> List[str]:
     return chunks
 
 
+ALLOWED_SUFFIXES = {".txt", ".md", ".json"}
+
+
+def resolve_ingest_path(file_path: str) -> Path:
+    """Resolve a requested file, refusing anything outside INGEST_ROOT.
+
+    Symlinks are followed before the check, so a link cannot point out of it.
+    """
+    root = Path(os.getenv("INGEST_ROOT", "data/sample_corpus")).resolve()
+    path = (root / file_path).resolve()
+    if not path.is_relative_to(root) or path.suffix.lower() not in ALLOWED_SUFFIXES:
+        raise PermissionError("Only .txt, .md and .json files inside the ingest folder are allowed.")
+    if not path.is_file():
+        raise FileNotFoundError(file_path)
+    return path
+
+
 def load_text(file_path: str) -> str:
     """Load text from .txt, .md, or .json files."""
     path = Path(file_path)
@@ -155,7 +173,10 @@ def ingest_document(
     access_level: AccessLevel,
     metadata: Optional[Dict[str, Any]] = None,
 ) -> int:
-    """Ingest a document: load, chunk, embed, and store in SQLite.
+    """Ingest a document: load, redact, chunk, embed, and store in SQLite.
+
+    Personal data is redacted before chunking. A chunk boundary can cut a phone
+    number in half, and half a number no longer matches any pattern.
 
     Deletes any existing chunks for the same doc_id before inserting.
     Returns the number of chunks created.
@@ -163,7 +184,9 @@ def ingest_document(
     if metadata is None:
         metadata = {}
 
-    text = load_text(file_path)
+    text, _, findings = redact_pii(load_text(file_path))
+    if findings:
+        logger.info("Redacted %d item(s) from doc_id=%s before storage", len(findings), doc_id)
     chunks = _chunk_text(text)
     if not chunks:
         logger.warning("No chunks produced for %s", file_path)
@@ -207,6 +230,18 @@ def ingest_document(
             access_level.value,
         )
         return len(chunks)
+    finally:
+        conn.close()
+
+
+def get_document_level(doc_id: str) -> Optional[AccessLevel]:
+    """Return the access level of a stored document, or None if it is not stored."""
+    conn = _get_db_connection()
+    try:
+        row = conn.execute(
+            "SELECT access_level FROM chunks WHERE doc_id = ? LIMIT 1", (doc_id,)
+        ).fetchone()
+        return AccessLevel(row["access_level"]) if row else None
     finally:
         conn.close()
 
